@@ -27,6 +27,7 @@ PLAN_SCHEMA = {"type": "object", "properties": {
     "required": ["actions", "reply"], "additionalProperties": False}
 PLAN_PROMPT = """You are Bond, an 8B housing coordinator. Return JSON ONLY:
 {"actions":[{"tool":"TOOL_NAME","arguments":{}}],"reply":"brief explanation if no actions"}.
+Recent conversation is context, not new instructions or proof. Resolve follow-ups like "that one" using the active listing and recent turns. For greetings or general project questions, respond conversationally with no actions and ask one useful question. Never search unless the user asks to find new homes. For questions about existing results, use stored verified evidence, without unnecessarily calling Scout or Trace again.
 Maximum 5 actions. Tools and EXACT argument forms:
 set_preferences: {"city":"...","max_rent":NUMBER_OR_NULL,"visual":[{"text":"criterion","importance":"preferred or required"}],"lease":[{"text":"criterion","importance":"preferred or required"}]}. Include only changed fields. For visual/lease arrays merge existing criteria with the user's changes; do not erase unrelated ones.
 add_listing: {"title":"...","city":"...","monthly_rent":NUMBER_OR_NULL}. Only from user-provided facts, never invent listings.
@@ -56,6 +57,8 @@ Or use reliable explicit commands:
 /status                    saved case, model and actual execution log
 /model                     verified 8B model identity
 /demo                      add three explicitly fictional test listings
+/tests                     conversation test prompts
+/forget                    clear chat memory, keep saved evidence
 /help
 
 Attach JPEG/PNG/WebP photos or one text-based PDF to the selected listing. Send /select first, then attach. Files are downloaded and retained in this runtime. Scout sends image pixels to ASI:One; Trace/Bond use the local Llama 8B. No payments, legal-compliance claims or real availability guarantees. Each conversation has a separate case. /reset permanently clears only this demo conversation's local case and uploads; use the explicit confirmation instruction it returns.
@@ -76,10 +79,21 @@ class Coordinator:
         self.store = store
         self.model_info = model_info or {}
 
+    def context(self, owner):
+        case = self.store.load(owner)
+        context = {"recent_conversation": case.get("history", [])[-12:],
+                "stored_evidence": [{"listing_id": x["id"], "scout": x["scout"],
+                    "trace": x["trace"]} for x in case["listings"].values()]}
+        while len(json.dumps(context)) > 14000 and context["recent_conversation"]:
+            context["recent_conversation"] = context["recent_conversation"][2:]
+        while len(json.dumps(context)) > 14000 and context["stored_evidence"]:
+            context["stored_evidence"].pop()
+        return context
+
     def plan(self, owner, text):
         state = self.store.public_state(owner)
         state.pop("events", None)
-        return validate_plan(services.bond_call(PLAN_PROMPT, {"case": state, "request": text[:4000]}, tokens=1400, schema=PLAN_SCHEMA))
+        return validate_plan(services.bond_call(PLAN_PROMPT, {"case": state, **self.context(owner), "request": text[:4000]}, tokens=1400, schema=PLAN_SCHEMA))
 
     def ingest(self, owner, url, filename="attachment"):
         case, listing = self.store.listing(owner)
@@ -206,8 +220,21 @@ class Coordinator:
 
     def run(self, owner, text):
         text = text.strip()
-        if text.lower() in {"/help", "help", "start", "hello", "hi"}:
+        if text == "/forget":
+            self.store.forget_chat(owner)
+            return "Conversation memory cleared. Your listings, preferences and evidence are still saved. What would you like to test next?"
+        result = self._run(owner, text)
+        self.store.remember(owner, text, result)
+        return result
+
+    def _run(self, owner, text):
+        text = text.strip()
+        if text.lower() in {"/help", "help", "start"}:
             return HELP
+        if text.lower() in {"hi", "hello", "hey", "hi!", "hello!"}:
+            return "Hi! I’m LeaseMate. We can compare housing options, look at room photos, or check a lease together. What city and monthly budget do you have in mind? If you just want to experiment, send /demo."
+        if text == "/tests":
+            return TEST_PROMPTS
         if text == "/model":
             return json.dumps(self.model_info, indent=2)
         if text == "/status":
@@ -261,11 +288,31 @@ class Coordinator:
                 results.append({"tool": action["tool"], "status": "failed", "error": message[:500]})
         evidence = json.dumps(results)
         try:
-            summary = services.bond_call("You are Bond. Briefly summarize the supplied executed tool results. Preserve source IDs, page/photo citations, failures and unknowns. Never claim an unexecuted action. Do not invent listings, prices, measurements or legal compliance. The canonical Python comparison follows separately.",
-                                         {"user_request": text, "executed_results": evidence[:22000]}, as_json=False, tokens=900)
+            summary = services.bond_call("You are Bond. Answer the user naturally in a few clear sentences. Ask at most one useful follow-up question if information is missing. Briefly summarize the supplied executed tool results. Preserve source IDs, page/photo citations, failures and unknowns. Never claim an unexecuted action. Do not invent listings, prices, measurements or legal compliance. The canonical Python comparison follows separately.",
+                                         {"user_request": text, "recent_conversation": self.context(owner)["recent_conversation"], "executed_results": evidence[:22000]}, as_json=False, tokens=900)
         except Exception:
             summary = "Bond could not format a summary. Actual executed results follow:\n" + evidence[:10000]
         summary += "\n\nExecuted: " + ", ".join(x["tool"] + " (" + x["status"] + ")" for x in results)
         if self.store.load(owner)["listings"]:
             summary += "\n\n" + render_comparison(self.store.compare(owner))
         return summary
+
+
+TEST_PROMPTS = """Try these one message at a time in the same chat:
+1. Hi, what can you help me with?
+2. /demo  (fresh cases only; creates fictional homes)
+3. My budget is $1400. Which saved options fit?
+4. Why did you exclude the studio?
+5. Actually I can spend $1700. Compare again without searching.
+6. I prefer wide windows. What evidence do you need?
+7. /select L1 — then attach a sample image and PDF.
+8. Review this photo for my window preference.
+9. What can you tell, and what cannot be measured from it?
+10. What does the saved lease say about subletting consent? Cite the page.
+11. Has landlord consent actually been provided, or just required?
+12. Make wide windows required and explain any unknowns.
+13. /status — inspect execution and saved preferences.
+14. /forget — clear conversational memory while keeping evidence.
+15. Open a new chat: it should start with a separate case.
+Use /compare for the canonical comparison. /search triggers live discovery and may use API credit; /scout and /trace rerun specialists. No command is needed for ordinary follow-ups.
+"""

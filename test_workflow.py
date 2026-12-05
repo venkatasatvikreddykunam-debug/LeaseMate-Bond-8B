@@ -20,6 +20,41 @@ class WorkflowTests(unittest.TestCase):
         self.store.db.close()
         self.temp.cleanup()
 
+    def test_chat_memory_persists_and_is_private(self):
+        self.bond.run("alice", "hello")
+        self.assertEqual(len(self.store.load("alice")["history"]), 2)
+        self.assertEqual(self.bond.context("bob")["recent_conversation"], [])
+        other = Store(self.temp.name)
+        self.assertEqual(len(other.load("alice")["history"]), 2)
+        other.db.close()
+
+    def test_followup_plan_receives_private_history_and_evidence(self):
+        self.bond.run("alice", "/demo")
+        self.store.remember("alice", "The studio is too much", "L3 is over budget.")
+        with patch("services.bond_call", return_value={"actions": [], "reply": "The studio exceeds your budget."}) as call:
+            result = self.bond.run("alice", "Why that one?")
+        self.assertIn("studio", result)
+        payload = call.call_args.args[1]
+        self.assertIn("studio", str(payload["recent_conversation"]))
+        self.assertEqual(len(payload["stored_evidence"]), 3)
+
+    def test_memory_bound_and_forget_preserves_case(self):
+        self.bond.run("alice", "/demo")
+        for i in range(20):
+            self.store.remember("alice", "x" * 4000, "y" * 5000)
+        history = self.store.load("alice")["history"]
+        self.assertEqual(len(history), 12)
+        self.assertLessEqual(len(history[0]["content"]), 2000)
+        self.bond.run("alice", "/forget")
+        case = self.store.load("alice")
+        self.assertEqual(case["history"], [])
+        self.assertEqual(len(case["listings"]), 3)
+
+    def test_test_prompts_and_greeting_need_no_provider(self):
+        with patch("services.bond_call", side_effect=AssertionError("must not call model")):
+            self.assertIn("city", self.bond.run("alice", "hi"))
+            self.assertIn("one message at a time", self.bond.run("alice", "/tests"))
+
     def test_demo_executes_filters(self):
         text = self.bond.run("alice", "/demo")
         self.assertIn("Excluded L3: Over budget", text)

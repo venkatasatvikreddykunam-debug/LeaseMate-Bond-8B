@@ -98,8 +98,8 @@ async def on_chat(ctx: Context, sender: str, msg: ChatMessage):
         # Limit costly work for a public demo. Simple /help and /status stay available.
         with store.lock:
             requests_so_far = sum(x[0] for x in store.db.execute("SELECT COUNT(*) FROM events WHERE owner=? AND tool='user_request'", (owner,)).fetchall())
-        if requests_so_far >= 30 and text not in {"/status", "/help", "/model"}:
-            await reply(ctx, sender, "This conversation's 30-request demo allowance is reached. Contact the operator.")
+        if requests_so_far >= int(os.getenv("LEASEMATE_MAX_REQUESTS", "300")) and text not in {"/status", "/help", "/model", "/tests", "/forget", "/compare"}:
+            await reply(ctx, sender, "This conversation reached the operator-configured request allowance. Start a new chat or ask the operator to increase LEASEMATE_MAX_REQUESTS.")
             return
         store.event(owner, "user_request", "started", {"attachments": len(uploads)})
         try:

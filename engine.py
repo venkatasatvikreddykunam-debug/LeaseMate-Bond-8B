@@ -85,6 +85,21 @@ class Store:
         return path
 
     @synchronized
+    def remember(self, owner, user, assistant):
+        case = self.load(owner)
+        # Bounded private chat memory. Never include it in public profile/status.
+        case["history"] = (case.get("history", []) + [
+            {"role": "user", "content": user[:600]},
+            {"role": "assistant", "content": assistant[:1000]}])[-12:]
+        self.save(owner, case)
+
+    @synchronized
+    def forget_chat(self, owner):
+        case = self.load(owner)
+        case["history"] = []
+        self.save(owner, case)
+
+    @synchronized
     def set_preferences(self, owner, changes):
         if not isinstance(changes, dict) or set(changes) - {"city", "max_rent", "visual", "lease"}:
             raise ValueError("Allowed preferences: city, max_rent, visual, lease")

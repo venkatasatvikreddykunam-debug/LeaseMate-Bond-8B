@@ -51,11 +51,11 @@ Install Python 3.10+ and Ollama. Run `ollama pull llama3.1:8b-instruct-q4_K_M`, 
 
 ## Tests
 
-19 automated checks pass. `python -m unittest -v test_workflow.py` tests isolation, persistence, cross-thread SQLite access, deterministic filtering, unknown/conflicting evidence, invalid tool calls, citation validation and loopback download rejection. `python smoke_model.py` makes real local 8B calls for routing and lease quotation verification. It creates its own sample PDF and needs no Agentverse registration. For a stock cached model during local testing, set `BOND_MODEL=llama3.1:8b`; final Colab uses the named model.
+23 automated checks pass. `python -m unittest -v test_workflow.py` tests isolation, persistence, cross-thread SQLite access, deterministic filtering, unknown/conflicting evidence, invalid tool calls, citation validation and loopback download rejection. `python smoke_model.py` makes real local 8B calls for routing and lease quotation verification. It creates its own sample PDF and needs no Agentverse registration. For a stock cached model during local testing, set `BOND_MODEL=llama3.1:8b`; final Colab uses the named model.
 
 ## Data and limits
 
-Cases are keyed by ACP sender AND conversation session. Forty conversations per runtime; thirty costly requests per conversation; twelve candidates per case; six stored photos per candidate (Scout reviews first four per request); four attachment references accepted per message; 10 MB per attachment and a 40 MB case quota; 40 PDF pages/60,000 characters with unreadable pages disclosed. Unknown evidence is not a pass. No property availability, exact photo dimensions, structural safety, legal compliance or enforceability is asserted. This is student decision support, not landlord eligibility screening. No protected personal traits are used for ranking.
+Cases are keyed by ACP sender AND conversation session. Forty conversations per runtime; 300 requests per conversation by default (operator-configurable with LEASEMATE_MAX_REQUESTS); twelve candidates per case; six stored photos per candidate (Scout reviews first four per request); four attachment references accepted per message; 10 MB per attachment and a 40 MB case quota; 40 PDF pages/60,000 characters with unreadable pages disclosed. Unknown evidence is not a pass. No property availability, exact photo dimensions, structural safety, legal compliance or enforceability is asserted. This is student decision support, not landlord eligibility screening. No protected personal traits are used for ranking.
 
 Leases and photos are private: do not publish the runtime database, uploads, signed URLs, seed, keys or storage files. `/reset` returns a case-specific confirmation command before deleting only that local case and uploads.
 
@@ -79,3 +79,9 @@ See the generated implementation report for observed tests and unresolved deploy
 - ASI search: https://docs.asi1.ai/documentation/build-with-asi-one/web-search
 
 The Llama weights remain subject to Meta's Llama 3.1 Community License and acceptable-use terms; they are not included in this source archive.
+
+## Conversational testing update
+
+Ordinary follow-ups now receive the last six user/assistant exchanges, current preferences, active candidate and saved verified specialist evidence. Chat memory is private to the sender/session and persisted in the runtime database. `/forget` clears chat memory without deleting candidate evidence. `/tests` provides 15 prompts to try. Greetings do not spend model credit; the 300-turn allowance is configurable by the operator. Stored evidence remains the source of truth, and historical assistant prose is not proof.
+
+Use the same ASI conversation for follow-ups. Each new ASI conversation starts a separate case. A T4 serializes model work, so wait for each result. Scout/search may consume ASI API credit; local Bond/Trace inference uses the Colab GPU.
