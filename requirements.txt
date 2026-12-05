@@ -1,0 +1,6 @@
+uagents==0.25.5
+uagents-core==0.4.12
+requests>=2.32,<3
+PyMuPDF>=1.24,<2
+Pillow>=10.4,<13
+beautifulsoup4>=4.12,<5

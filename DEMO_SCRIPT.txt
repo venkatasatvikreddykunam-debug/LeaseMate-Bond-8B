@@ -1,0 +1,11 @@
+LeaseMate Bond 8B - 3 to 5 minute demonstration
+
+0:00 Problem: Students compare listings, room photos and lease rules across disconnected sources. LeaseMate brings the evidence into one ASI:One conversation.
+0:20 Show public Agentverse profile, ACP manifest and shareable ASI:One link. Send /model: explain real Llama 3.1 8B Instruct, not a newly trained model.
+0:40 Add two controlled, clearly identified user-provided candidates with /add. Select L1 and attach a sample room photo and text-based sample lease. Select L2 and attach its evidence.
+1:20 Say: My budget is $1600 and I prefer apparently wide windows. Show Bond choosing preference/Scout/comparison tools and the source/photo IDs. Explain uncertainty versus measurements.
+2:00 Ask: Check whether L1 permits subletting and what consent is required. Show Trace's verified PDF page quotation; interpretation remains for human review.
+2:40 Change a soft criterion to a must-have. Show Python recomputing the shortlist and retaining unknowns instead of inventing a match.
+3:10 Show /status execution history, not just generated prose. If live discovery was tested successfully, show source URLs; otherwise explicitly state that the controlled evidence workflow is the demonstrated scope.
+3:35 Demonstrate another ASI:One account opening the public agent and receiving an empty private case, or clearly label this as a remaining validation if only one account is available.
+4:00 Show public GitHub source/setup instructions, limitations and next steps. Do not claim a public repository or deployment before it exists. End with the actual job completed: an evidence-backed shortlist and lease details inside ASI:One.
