@@ -55,6 +55,13 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn("city", self.bond.run("alice", "hi"))
             self.assertIn("one message at a time", self.bond.run("alice", "/tests"))
 
+    def test_explicit_no_rerun_overrides_model(self):
+        proposed = {"actions": [{"tool": x, "arguments": {}} for x in
+            ["scout", "trace", "search_listings", "compare_listings"]], "reply": ""}
+        with patch("services.bond_call", return_value=proposed):
+            plan = self.bond.plan("alice", "Budget is $1100, without searching or rerunning photo or lease review.")
+        self.assertEqual([x["tool"] for x in plan["actions"]], ["compare_listings"])
+
     def test_demo_executes_filters(self):
         text = self.bond.run("alice", "/demo")
         self.assertIn("Excluded L3: Over budget", text)

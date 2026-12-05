@@ -2,6 +2,7 @@
 from __future__ import annotations
 import io
 import json
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -93,7 +94,23 @@ class Coordinator:
     def plan(self, owner, text):
         state = self.store.public_state(owner)
         state.pop("events", None)
-        return validate_plan(services.bond_call(PLAN_PROMPT, {"case": state, **self.context(owner), "request": text[:4000]}, tokens=1400, schema=PLAN_SCHEMA))
+        plan = validate_plan(services.bond_call(PLAN_PROMPT, {"case": state, **self.context(owner), "request": text[:4000]}, tokens=1400, schema=PLAN_SCHEMA))
+        # A direct user prohibition outranks the model's suggested actions.
+        lowered = text.casefold()
+        negative = re.search(r"(?:without|do not|don't|no need to)\b(.{0,180})", lowered)
+        if negative:
+            clause = negative.group(1)
+            blocked = set()
+            if "search" in clause:
+                blocked.update({"search_listings", "import_listing"})
+            if any(word in clause for word in ("rerun", "re-run", "repeating")):
+                blocked.update({"scout", "trace"})
+            if any(word in clause for word in ("photo", "vision", "scout")):
+                blocked.add("scout")
+            if any(word in clause for word in ("lease", "trace")):
+                blocked.add("trace")
+            plan["actions"] = [x for x in plan["actions"] if x["tool"] not in blocked]
+        return plan
 
     def ingest(self, owner, url, filename="attachment"):
         case, listing = self.store.listing(owner)
@@ -288,8 +305,8 @@ class Coordinator:
                 results.append({"tool": action["tool"], "status": "failed", "error": message[:500]})
         evidence = json.dumps(results)
         try:
-            summary = services.bond_call("You are Bond. Answer the user naturally in a few clear sentences. Ask at most one useful follow-up question if information is missing. Briefly summarize the supplied executed tool results. Preserve source IDs, page/photo citations, failures and unknowns. Never claim an unexecuted action. Do not invent listings, prices, measurements or legal compliance. The canonical Python comparison follows separately.",
-                                         {"user_request": text, "recent_conversation": self.context(owner)["recent_conversation"], "executed_results": evidence[:22000]}, as_json=False, tokens=900)
+            summary = services.bond_call("You are Bond. Answer the user naturally in a few clear sentences. Ask at most one useful follow-up question if information is missing. Briefly summarize the supplied executed tool results. Preserve source IDs, page/photo citations, failures and unknowns. Never claim an unexecuted action. saved_evidence contains previous completed reviews; do not claim those are missing. A consent requirement is not proof of granted consent. Do not invent listings, prices, measurements or legal compliance. The canonical Python comparison follows separately.",
+                                         {"user_request": text, "recent_conversation": self.context(owner)["recent_conversation"], "saved_evidence": self.context(owner)["stored_evidence"], "executed_results": evidence[:22000]}, as_json=False, tokens=900)
         except Exception:
             summary = "Bond could not format a summary. Actual executed results follow:\n" + evidence[:10000]
         summary += "\n\nExecuted: " + ", ".join(x["tool"] + " (" + x["status"] + ")" for x in results)

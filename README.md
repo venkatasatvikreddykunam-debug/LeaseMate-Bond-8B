@@ -51,7 +51,7 @@ Install Python 3.10+ and Ollama. Run `ollama pull llama3.1:8b-instruct-q4_K_M`, 
 
 ## Tests
 
-23 automated checks pass. `python -m unittest -v test_workflow.py` tests isolation, persistence, cross-thread SQLite access, deterministic filtering, unknown/conflicting evidence, invalid tool calls, citation validation and loopback download rejection. `python smoke_model.py` makes real local 8B calls for routing and lease quotation verification. It creates its own sample PDF and needs no Agentverse registration. For a stock cached model during local testing, set `BOND_MODEL=llama3.1:8b`; final Colab uses the named model.
+24 automated checks pass. `python -m unittest -v test_workflow.py` tests isolation, persistence, cross-thread SQLite access, deterministic filtering, unknown/conflicting evidence, invalid tool calls, citation validation and loopback download rejection. `python smoke_model.py` makes real local 8B calls for routing and lease quotation verification. It creates its own sample PDF and needs no Agentverse registration. For a stock cached model during local testing, set `BOND_MODEL=llama3.1:8b`; final Colab uses the named model.
 
 ## Data and limits
 
