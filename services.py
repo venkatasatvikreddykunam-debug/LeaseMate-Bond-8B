@@ -46,7 +46,7 @@ def assert_8b():
 
 def bond_call(system, content, as_json=True, tokens=1600, schema=None):
     payload = {"model": BOND_MODEL, "stream": False, "keep_alive": "15m",
-               "messages": [{"role": "system", "content": system},
+               "messages": [{"role": "system", "content": "You are LeaseMate, a practical housing assistant. Bond is only a software role name. Speak plainly and warmly; never roleplay a fictional character or add catchphrases. " + system},
                             {"role": "user", "content": content if isinstance(content, str) else json.dumps(content)}],
                "options": {"temperature": 0, "num_ctx": 8192, "num_predict": tokens}}
     if as_json:
@@ -144,7 +144,7 @@ def discover_listings(query):
         raise ValueError("ASI API key required for live listing discovery")
     response = requests.post(ASI_URL + "/responses", headers={"Authorization": "Bearer " + key},
         json={"model": "asi1-mini", "input": "Search the live web for housing rental/sublet listing pages for this request: " + query[:1000] + ". Cite source URLs. Do not invent prices or availability.",
-              "tools": [{"type": "web_search", "search_context_size": "low"}], "max_tool_calls": 1, "max_output_tokens": 1500}, timeout=(15, 90))
+              "tools": [{"type": "web_search", "search_context_size": "low"}], "max_tool_calls": 1, "max_output_tokens": 2400}, timeout=(15, 90))
     response.raise_for_status()
     result = response.json()
     if not any(x.get("type") == "web_search_call" and x.get("status") == "completed" for x in result.get("output", [])):
@@ -172,7 +172,7 @@ def extract_discovery_sources(result):
                                       "provenance": "unverified provider text link; independent retrieval required"}
     if not citations:
         raise ValueError("Search returned no source links; no listing facts were invented")
-    return list(citations.values())[:4]
+    return list(citations.values())[:12]
 
 
 def lease_pages(path):

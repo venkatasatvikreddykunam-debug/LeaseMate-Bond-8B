@@ -179,7 +179,13 @@ class Store:
         case = self.load(owner)
         prefs = case["preferences"]
         shortlist, excluded = [], []
+        seen_properties=set()
         for listing in case["listings"].values():
+            if listing.get("source_url") and listing.get("address"):
+                from urllib.parse import urlparse
+                property_key=(urlparse(listing["source_url"]).hostname,json.dumps(listing["address"],sort_keys=True),listing["monthly_rent"])
+                if property_key in seen_properties:continue
+                seen_properties.add(property_key)
             checks, reasons, bonus = [], [], 0
             for criterion in [*prefs["visual"], *prefs["lease"]]:
                 candidates = [x for x in listing["scout"] + listing["trace"] if normalized(x.get("criterion")) == normalized(criterion["text"])]

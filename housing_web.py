@@ -88,20 +88,20 @@ def parse_page(data, url):
 
 def discover(query):
     import services
-    searches=[query+' current rental listings official property availability photos',
+    searches=[query+' Return 9 distinct property listing URLs, with property names. No image URLs or social-media group pages. Current rental listings official availability photos',
               query+' apartments rooms sublets property management',
-              query+' rentals lease terms resident documents PDF']
+]
     def one(q):
         try:return {'query':q,'sources':services.discover_listings(q)}
         except Exception as exc:return {'query':q,'sources':[],'error_type':type(exc).__name__}
     with ThreadPoolExecutor(max_workers=3) as pool: attempts=list(pool.map(one,searches))
     # Round robin across strategies; avoid one website filling every result slot.
     leads=[];seen=set();hosts={}
-    for i in range(4):
+    for i in range(12):
         for attempt in attempts:
             sources=attempt['sources']
             if i>=len(sources):continue
             item=sources[i];url=canonical(item['url']);host=urlparse(url).hostname
-            if url not in seen and hosts.get(host,0)<2:
+            if url not in seen and hosts.get(host,0)<3:
                 leads.append(item);seen.add(url);hosts[host]=hosts.get(host,0)+1
-    return leads[:6],attempts
+    return leads[:12],attempts

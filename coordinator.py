@@ -9,6 +9,7 @@ from uuid import uuid4
 from PIL import Image
 from engine import Store, now, render_comparison, validate_scout, validate_trace
 import services
+import scout_batch
 import housing_web
 from concurrent.futures import ThreadPoolExecutor
 
@@ -163,7 +164,11 @@ class Coordinator:
                     "listing_links":details.get("listing_links",[]),"lease_web_terms":details.get("lease_web_terms",[]),
                     "photo_sources":details.get("photo_sources",[]),"lease_pdf_sources":details.get("lease_pdf_sources",[])}
         case=self.store.load(owner)
-        existing=next((x for x in case["listings"].values() if x.get("source_url") and housing_web.canonical(x["source_url"])==housing_web.canonical(url)),None)
+        from urllib.parse import urlparse
+        address_key=json.dumps(details.get("address"),sort_keys=True) if details.get("address") else None
+        existing=next((x for x in case["listings"].values() if x.get("source_url") and (
+            housing_web.canonical(x["source_url"])==housing_web.canonical(url) or
+            (address_key and x.get("address") and json.dumps(x["address"],sort_keys=True)==address_key))),None)
         listing=existing or self.store.add_listing(owner,title=details["title"],city=details["city"],monthly_rent=details["monthly_rent"],source_url=url,source="public property page; availability unconfirmed")
         listing.update({"web_excerpt":details["excerpt"],"photo_sources":details.get("photo_sources",[]),
                         "lease_pdf_sources":details.get("lease_pdf_sources",[]),"lease_web_terms":details.get("lease_web_terms",[]),
@@ -175,7 +180,7 @@ class Coordinator:
         self.store.select(owner,listing["id"])
         asset_failures=[]
         try:
-            for item in details.get("photo_sources",[])[:2]:
+            for item in details.get("photo_sources",[])[:6]:
                 try:
                     if not services.robots_allowed(item["url"]):raise ValueError("Asset retrieval disallowed")
                     notice=self.ingest(owner,item["url"],"public-property-image")
@@ -217,24 +222,33 @@ class Coordinator:
         for item,page,error in pages:
             seen.add(housing_web.canonical(item["url"]))
             if page is not None:
-                if page.get("is_property_candidate") and imported>=3:
+                if page.get("is_property_candidate") and imported>=9:
                     results.append({"title":page["title"],"source_url":page["source_url"],"status":"additional property lead; import with /url to collect evidence"})
                 else:
                     results.append(self.import_page(owner,page));imported+=bool(page.get("is_property_candidate"))
             else:results.append({"title":item["title"],"source_url":item["url"],"status":"lead only; retrieval blocked or unavailable","error_type":error})
         # Follow two concrete same-site listing links if search returned index pages.
-        children=[u for _,page,_ in pages if page for u in page.get("listing_links",[]) if housing_web.canonical(u) not in seen][:2]
-        if imported<3:
+        children=[u for _,page,_ in pages if page for u in page.get("listing_links",[]) if housing_web.canonical(u) not in seen][:6]
+        if imported<9:
             for url in children:
                 try:
                     page=services.scrape_listing(url)
                     if page.get("is_property_candidate"):
                         results.append(self.import_page(owner,page));imported+=1
-                        if imported>=3:break
+                        if imported>=9:break
                 except Exception:pass
+        unique=[];ids=set()
+        for entry in results:
+            if entry.get("id") in ids:continue
+            if entry.get("id"):ids.add(entry["id"])
+            unique.append(entry)
+        results=unique
+        imported=len(ids)
+        try: visual=scout_batch.review(self.store,owner)
+        except Exception as exc:visual={"reports":[],"error_type":type(exc).__name__,"notice":"Visual analysis unavailable; no visual matches claimed."}
         self.store.event(owner,"search_listings","complete",{"queries":len(attempts),"sources":len(leads),"property_candidates":imported})
-        return {"request":query,"query_attempts":[{"query":x["query"],"sources":len(x["sources"]),"error_type":x.get("error_type")} for x in attempts],"results":results,
-                "notice":"Up to three public property candidates per turn, plus source leads. Location and distance must be confirmed; advertised availability is not a guarantee. Missing pictures/leases are disclosed, never invented."}
+        return {"request":query,"visual_reports":visual,"query_attempts":[{"query":x["query"],"sources":len(x["sources"]),"error_type":x.get("error_type")} for x in attempts],"results":results,
+                "notice":"Target 5–9 distinct property options when enough sources are accessible; never pad with invented homes. Location and distance must be confirmed; advertised availability is not a guarantee. Missing pictures/leases are disclosed, never invented."}
 
     def execute(self, owner, tool, args):
         if tool not in ALLOWED:
@@ -353,6 +367,17 @@ class Coordinator:
         # silently substitute a saved demo candidate or a previous model reply.
         wants_homes = re.search(r"\b(find|search|looking for|look for|list me|show me|recommend)\b", text, re.I) and re.search(r"\b(hous(?:e|es|ing)|apartments?|rentals?|sublets?|rooms?|homes?)\b", text, re.I)
         no_search = re.search(r"(?:do not|don't|without|no)\s+(?:new\s+)?search", text, re.I)
+        visual_followup = re.search(r"window|natural light|sunlight|balcon|kitchen|room condition",text,re.I) and self.store.load(owner)["listings"] and (not wants_homes or no_search)
+        if visual_followup:
+            criterion="apparently larger windows" if re.search(r"window",text,re.I) else text[:180]
+            prefs=self.store.load(owner)["preferences"]
+            criteria=[x for x in prefs["visual"] if not ("window" in x["text"].casefold() and "window" in criterion)]
+            criteria=(criteria+[{"text":criterion,"importance":"required" if re.search(r"must|required",text,re.I) else "preferred"}])[-5:]
+            self.store.set_preferences(owner,{"visual":criteria})
+            try: visual=scout_batch.review(self.store,owner,criteria,request=text)
+            except Exception as exc: visual={"error_type":type(exc).__name__,"notice":"Visual review failed; no matches claimed."}
+            comparison=self.store.compare(owner)
+            return services.bond_call("You are Bond. Answer the person's follow-up naturally. Recommend a few saved homes by NAME and source link using Scout photo evidence. Explain apparent window differences and unknowns; do not invent dimensions. No new search was performed. Do not output internal tool logs.",{"question":text,"scout_reports":visual,"comparison":comparison},as_json=False,tokens=900)
         if wants_homes and not no_search:
             plan = {"actions":[{"tool":"search_listings","arguments":{"query":text[:1000]}}],"reply":""}
         else:

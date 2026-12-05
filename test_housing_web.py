@@ -40,11 +40,11 @@ class HousingWebTests(unittest.TestCase):
     def test_query_diversity_and_dedup(self):
         with patch('services.discover_listings',return_value=[{'url':'https://example.com/one#x','title':'One'}]) as mock:
             leads,attempts=discover('Near Cambridge UK station under 1500 GBP')
-        self.assertEqual(len(attempts),3);self.assertEqual(mock.call_count,3);self.assertEqual(len(leads),1)
+        self.assertEqual(len(attempts),2);self.assertEqual(mock.call_count,2);self.assertEqual(len(leads),1)
         for call in mock.call_args_list:self.assertIn('Cambridge UK',call.args[0])
     def test_partial_search_failure_keeps_working_sources(self):
         def call(q):
-            if 'official property' in q:raise ValueError('unavailable')
+            if 'Current rental listings' in q:raise ValueError('unavailable')
             return [{'url':'https://example.com/one','title':'One'}]
         with patch('services.discover_listings',side_effect=call):leads,attempts=discover('Tokyo rentals')
         self.assertEqual(len(leads),1);self.assertTrue(attempts[0].get('error_type'))
