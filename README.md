@@ -51,7 +51,7 @@ Install Python 3.10+ and Ollama. Run `ollama pull llama3.1:8b-instruct-q4_K_M`, 
 
 ## Tests
 
-24 automated checks pass. `python -m unittest -v test_workflow.py` tests isolation, persistence, cross-thread SQLite access, deterministic filtering, unknown/conflicting evidence, invalid tool calls, citation validation and loopback download rejection. `python smoke_model.py` makes real local 8B calls for routing and lease quotation verification. It creates its own sample PDF and needs no Agentverse registration. For a stock cached model during local testing, set `BOND_MODEL=llama3.1:8b`; final Colab uses the named model.
+33 automated checks pass. `python -m unittest -v test_workflow.py` tests isolation, persistence, cross-thread SQLite access, deterministic filtering, unknown/conflicting evidence, invalid tool calls, citation validation and loopback download rejection. `python smoke_model.py` makes real local 8B calls for routing and lease quotation verification. It creates its own sample PDF and needs no Agentverse registration. For a stock cached model during local testing, set `BOND_MODEL=llama3.1:8b`; final Colab uses the named model.
 
 ## Data and limits
 
@@ -85,3 +85,15 @@ The Llama weights remain subject to Meta's Llama 3.1 Community License and accep
 Ordinary follow-ups now receive the last six user/assistant exchanges, current preferences, active candidate and saved verified specialist evidence. Chat memory is private to the sender/session and persisted in the runtime database. `/forget` clears chat memory without deleting candidate evidence. `/tests` provides 15 prompts to try. Greetings do not spend model credit; the 300-turn allowance is configurable by the operator. Stored evidence remains the source of truth, and historical assistant prose is not proof.
 
 Use the same ASI conversation for follow-ups. Each new ASI conversation starts a separate case. A T4 serializes model work, so wait for each result. Scout/search may consume ASI API credit; local Bond/Trace inference uses the Colab GPU.
+
+## Housing discovery and natural responses (latest update)
+
+Ask for rental housing near any stated city, neighborhood, university or landmark, including the country when ambiguous. Bond carries budget, type and dates into the search query. It runs three complementary searches, deduplicates URLs and limits one host to two leads. Up to six source pages are fetched in parallel, and two same-site property links may be followed. Up to three concrete property candidates are imported per turn; resource pages remain named leads. This is a bounded general housing retriever, not unrestricted crawling or a guarantee of geographic coverage.
+
+Each candidate has two evidence sets: property images (up to two downloaded per candidate, with original source links and image IDs) and lease information (one linked public lease-related PDF when accessible, plus exact advertised web-term excerpts). A public document may be a template or policy; applicability and signatures remain unverified. If unavailable, Bond asks for the actual lease rather than creating a fake one. Photos may show shared amenities or exteriors. Discovery does not establish exact distance, current vacancies, or a rent without an explicit monthly source.
+
+Normal replies use ordinary language and property names with source links. Internal execution lists and automatic verbose comparisons are removed from ordinary replies; use /status and /compare for inspection. Existing evidence remains private to the sender/conversation.
+
+Run all 33 checks: `python -m unittest discover -p 'test_*.py'`. Live search, robots restrictions, PDFs and images depend on third-party availability. Search uses three ASI requests per turn, billed to the operator. Crawling is capped, skips private/login-only/robots-blocked pages, and does not evade restrictions.
+
+If Colab refuses GPUs, run `python launch_local.py` after installing requirements and starting Ollama. It prompts privately for credentials, registers the mailbox and keeps the agent alive in that terminal. The same seed retains the address. The GPU notebook does not silently switch to an ASI model or a CPU runtime.

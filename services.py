@@ -134,45 +134,8 @@ def scrape_listing(url):
     data, mime, final_url = download(url, max_bytes=2 * 1024 * 1024)
     if "html" not in mime:
         raise ValueError("Listing URL must return HTML")
-    soup = BeautifulSoup(data, "html.parser")
-    title = (soup.title.get_text(" ", strip=True) if soup.title else final_url)[:300]
-    images = []
-    for tag in soup.select('meta[property="og:image"]')[:3]:
-        src = urljoin(final_url, tag.get("content", ""))
-        if src.startswith("https://"):
-            images.append(src)
-    # Prices from a sales listing are NOT automatically monthly rent. Only copy
-    # JSON-LD amounts explicitly identified as monthly; otherwise leave unknown.
-    monthly_rent, city = None, None
-    def walk(obj):
-        if isinstance(obj, list):
-            for item in obj:
-                yield from walk(item)
-        elif isinstance(obj, dict):
-            yield obj
-            for value in obj.values():
-                yield from walk(value)
-    for script in soup.select('script[type="application/ld+json"]')[:12]:
-        try:
-            objects = walk(json.loads(script.string or script.get_text()))
-            for item in objects:
-                if isinstance(item.get("addressLocality"), str):
-                    city = item["addressLocality"][:100]
-                period = str(item.get("unitText", item.get("unitCode", ""))).lower()
-                if period in {"month", "monthly", "mon", "per month"} and item.get("priceCurrency", "USD") == "USD":
-                    try:
-                        value = float(str(item.get("price", "")).replace(",", ""))
-                        if 0 < value < 1000000:
-                            monthly_rent = value
-                    except (ValueError, TypeError):
-                        pass
-        except (ValueError, TypeError, RecursionError):
-            continue
-    for tag in soup(["script", "style", "nav", "footer"]):
-        tag.decompose()
-    return {"title": title, "city": city, "monthly_rent": monthly_rent, "source_url": final_url,
-            "photo_urls": images, "excerpt": soup.get_text(" ", strip=True)[:4000],
-            "warning": "Web page metadata may be incomplete. Availability and monthly price require confirmation."}
+    from housing_web import parse_page
+    return parse_page(data, final_url)
 
 
 def discover_listings(query):
